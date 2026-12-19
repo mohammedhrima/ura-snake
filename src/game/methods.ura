@@ -1,0 +1,108 @@
+fn free_cell(x i32, y i32) bool:
+    if hits(&self.body, x, y):
+        return False
+    if hits(&self.food, x, y):
+        return False
+    return True
+
+fn place_food():
+    tries i32 = 0
+    while tries < 400:
+        x i32 = cstd::rand() % config::COLS
+        y i32 = cstd::rand() % config::ROWS
+        if self.free_cell(x, y):
+            apple Cell = { x: x, y: y }
+            self.food.push(apple)
+            return
+        tries += 1
+
+    y i32 = 0
+    while y < config::ROWS:
+        x i32 = 0
+        while x < config::COLS:
+            if self.free_cell(x, y):
+                apple Cell = { x: x, y: y }
+                self.food.push(apple)
+                return
+            x += 1
+        y += 1
+
+fn fill_food():
+    while self.food.size < config::FOOD:
+        self.place_food()
+
+fn eat(x i32, y i32) bool:
+    i i32 = 0
+    while i < self.food.size:
+        if self.food[i].x == x and self.food[i].y == y:
+            self.food.remove(i)
+            return True
+        i += 1
+    return False
+
+pub fn create() Game:
+    game Game
+    cstd::srand(time::now() as u32)
+
+    mid_x i32 = config::COLS / 2
+    mid_y i32 = config::ROWS / 2
+    i i32 = 0
+    while i < config::START:
+        cell Cell = { x: mid_x - i, y: mid_y }
+        game.body.push(cell)
+        i += 1
+
+    copy_cells(&game.prev, &game.body)
+    game.dx = 1
+    game.dy = 0
+    game.want_x = 1
+    game.want_y = 0
+    game.score = 0
+    game.step_ms = config::STEP_MS
+    game.dead = False
+    game.paused = False
+    game.fill_food()
+    return game
+
+fn aim(x i32, y i32):
+    if self.dead:
+        return
+    if x == -self.dx and y == -self.dy:
+        return
+    if x == 0 and y == 0:
+        return
+    self.want_x = x
+    self.want_y = y
+
+fn step():
+    if self.dead or self.paused:
+        return
+
+    self.dx = self.want_x
+    self.dy = self.want_y
+    copy_cells(&self.prev, &self.body)
+
+    head Cell = self.body[0]
+    next Cell = { x: head.x + self.dx, y: head.y + self.dy }
+
+    if next.x < 0 or next.y < 0 or next.x >= config::COLS or next.y >= config::ROWS:
+        self.dead = True
+        return
+
+    grew bool = self.eat(next.x, next.y)
+    if not grew:
+        self.body.pop()
+
+    if hits(&self.body, next.x, next.y):
+        self.dead = True
+        self.body.insert(0, next)
+        return
+
+    self.body.insert(0, next)
+    if grew:
+        self.score += 1
+        if self.step_ms > config::FAST_MS:
+            self.step_ms -= config::SPEED_UP
+            if self.step_ms < config::FAST_MS:
+                self.step_ms = config::FAST_MS
+        self.fill_food()

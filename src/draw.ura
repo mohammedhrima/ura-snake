@@ -1,0 +1,257 @@
+use "@/core"
+use "@/cstd"
+use "@/graphics"
+use "./config"
+use "./game"
+
+fn ink(r i32, g i32, b i32) Color:
+    return Color::create(r as u8, g as u8, b as u8, 255 as u8)
+
+fn rgb(id Ink) Color:
+    match id:
+        case Ink::BG:		return ink(18, 22, 28)
+        case Ink::GRID:		return ink(26, 32, 40)
+        case Ink::HUD:		return ink(12, 16, 20)
+        case Ink::SNAKE:	return ink(56, 168, 96)
+        case Ink::HEAD:		return ink(92, 214, 122)
+        case Ink::FOOD:		return ink(220, 72, 72)
+        case Ink::EYE:		return ink(12, 16, 20)
+        case Ink::TEXT:		return ink(230, 234, 238)
+        case Ink::DIM:		return ink(120, 130, 142)
+        case Ink::WALL:		return ink(40, 48, 58)
+        default:
+            return ink(0, 0, 0)
+
+fn put(pixels &Array<Color>, x i32, y i32, color Color):
+    if x < 0 or y < 0 or x >= config::WIDTH or y >= config::HEIGHT:
+        return
+    pixels[y * config::WIDTH + x] = color
+
+fn mix(a u8, b u8, t f64) u8:
+    v f64 = a as f64 + (b as f64 - a as f64) * t
+    if v < 0.0:
+        v = 0.0
+    if v > 255.0:
+        v = 255.0
+    return v as u8
+
+fn blend(pixels &Array<Color>, x i32, y i32, color Color, cover f64):
+    if x < 0 or y < 0 or x >= config::WIDTH or y >= config::HEIGHT:
+        return
+    if cover <= 0.0:
+        return
+    if cover >= 1.0:
+        put(&pixels, x, y, color)
+        return
+    dst Color = pixels[y * config::WIDTH + x]
+    pixels[y * config::WIDTH + x] = Color::create(
+        mix(dst.r, color.r, cover),
+        mix(dst.g, color.g, cover),
+        mix(dst.b, color.b, cover),
+        255 as u8
+    )
+
+fn cover(dist f64, rad f64) f64:
+    edge f64 = rad + 0.5 - dist
+    if edge <= 0.0:
+        return 0.0
+    if edge >= 1.0:
+        return 1.0
+    return edge
+
+fn fill(pixels &Array<Color>, color Color):
+    i i32 = 0
+    n i32 = config::WIDTH * config::HEIGHT
+    while i < n:
+        pixels[i] = color
+        i += 1
+
+fn box(pixels &Array<Color>, x i32, y i32, w i32, h i32, color Color):
+    py i32 = y
+    while py < y + h:
+        px i32 = x
+        while px < x + w:
+            put(&pixels, px, py, color)
+            px += 1
+        py += 1
+
+fn disc(pixels &Array<Color>, cx i32, cy i32, r i32, color Color):
+    reach i32 = r + 1
+    y i32 = -reach
+    while y <= reach:
+        x i32 = -reach
+        while x <= reach:
+            dist f64 = cstd::sqrt((x * x + y * y) as f64)
+            blend(&pixels, cx + x, cy + y, color, cover(dist, r as f64))
+            x += 1
+        y += 1
+
+fn lerp(a i32, b i32, t f64) i32:
+    return (a as f64 + (b - a) as f64 * t) as i32
+
+fn spot(game &Game, i i32, t f64, cx &i32, cy &i32):
+    now Cell = game.body[i]
+    old Cell = now
+    if i < game.prev.size:
+        old = game.prev[i]
+    cx = lerp(old.x * config::CELL, now.x * config::CELL, t) + config::CELL / 2
+    cy = config::HUD + lerp(old.y * config::CELL, now.y * config::CELL, t) + config::CELL / 2
+
+fn span(pixels &Array<Color>, x0 i32, y0 i32, x1 i32, y1 i32, r0 i32, r1 i32, color Color):
+    pad i32 = r0
+    if r1 > pad:
+        pad = r1
+    pad += 2
+    left i32 = x0
+    if x1 < left:
+        left = x1
+    right i32 = x0
+    if x1 > right:
+        right = x1
+    top i32 = y0
+    if y1 < top:
+        top = y1
+    bot i32 = y0
+    if y1 > bot:
+        bot = y1
+
+    dx f64 = (x1 - x0) as f64
+    dy f64 = (y1 - y0) as f64
+    len2 f64 = dx * dx + dy * dy
+    y i32 = top - pad
+    while y <= bot + pad:
+        x i32 = left - pad
+        while x <= right + pad:
+            u f64 = 0.0
+            if len2 > 0.0:
+                u = ((x - x0) as f64 * dx + (y - y0) as f64 * dy) / len2
+            if u < 0.0:
+                u = 0.0
+            if u > 1.0:
+                u = 1.0
+            qx f64 = x0 as f64 + u * dx
+            qy f64 = y0 as f64 + u * dy
+            rad f64 = r0 as f64 + (r1 - r0) as f64 * u
+            ox f64 = x as f64 - qx
+            oy f64 = y as f64 - qy
+            dist f64 = cstd::sqrt(ox * ox + oy * oy)
+            blend(&pixels, x, y, color, cover(dist, rad))
+            x += 1
+        y += 1
+
+fn glyph(ch char) i32:
+    match ch:
+        case '0': return 31599
+        case '1': return 11415
+        case '2': return 29671
+        case '3': return 29647
+        case '4': return 23497
+        case '5': return 31183
+        case '6': return 31215
+        case '7': return 29330
+        case '8': return 31727
+        case '9': return 31695
+        case 'A': return 11245
+        case 'E': return 31143
+        case 'O': return 31599
+        case 'P': return 27566
+        case 'R': return 27561
+        case 'S': return 31183
+        case 'U': return 23407
+        case 'V': return 23402
+        default:
+            return 0
+
+fn stamp(pixels &Array<Color>, text String, x i32, y i32, scale i32, color Color):
+    i i32 = 0
+    while i < text.size:
+        bits i32 = glyph(text[i])
+        row i32 = 0
+        while row < 5:
+            col i32 = 0
+            while col < 3:
+                bit i32 = 14 - (row * 3 + col)
+                on i32 = (bits / (1 << bit)) % 2
+                if on == 1:
+                    box(&pixels, x + col * scale, y + row * scale, scale, scale, color)
+                col += 1
+            row += 1
+        x += 4 * scale
+        i += 1
+
+fn board(pixels &Array<Color>):
+    y i32 = 0
+    while y < config::ROWS:
+        x i32 = 0
+        while x < config::COLS:
+            if (x + y) % 2 == 0:
+                box(&pixels, x * config::CELL, config::HUD + y * config::CELL, config::CELL, config::CELL, rgb(Ink::GRID))
+            x += 1
+        y += 1
+    box(&pixels, 0, 0, config::WIDTH, config::HUD, rgb(Ink::HUD))
+    box(&pixels, 0, config::HUD - 2, config::WIDTH, 2, rgb(Ink::WALL))
+
+fn paint_snake(pixels &Array<Color>, game &Game, t f64):
+    n i32 = game.body.size
+    if n == 0:
+        return
+
+    rad i32 = 8
+    body Color = rgb(Ink::SNAKE)
+    i i32 = n - 1
+    while i > 0:
+        x0 i32
+        y0 i32
+        x1 i32
+        y1 i32
+        spot(&game, i, t, &x0, &y0)
+        spot(&game, i - 1, t, &x1, &y1)
+        span(&pixels, x0, y0, x1, y1, rad, rad, body)
+        i -= 1
+
+    i = n - 1
+    while i >= 0:
+        cx i32
+        cy i32
+        spot(&game, i, t, &cx, &cy)
+        disc(&pixels, cx, cy, rad, body)
+        i -= 1
+
+    hx i32
+    hy i32
+    spot(&game, 0, t, &hx, &hy)
+    disc(&pixels, hx, hy, rad, rgb(Ink::HEAD))
+    eye_x i32 = hx + game.dx * 2
+    eye_y i32 = hy + game.dy * 2
+    disc(&pixels, eye_x - game.dy * 3, eye_y + game.dx * 3, 2, rgb(Ink::EYE))
+    disc(&pixels, eye_x + game.dy * 3, eye_y - game.dx * 3, 2, rgb(Ink::EYE))
+
+fn paint_food(pixels &Array<Color>, game &Game):
+    i i32 = 0
+    while i < game.food.size:
+        apple Cell = game.food[i]
+        cx i32 = apple.x * config::CELL + config::CELL / 2
+        cy i32 = config::HUD + apple.y * config::CELL + config::CELL / 2
+        disc(&pixels, cx, cy, 7, rgb(Ink::FOOD))
+        box(&pixels, cx + 1, cy - 9, 2, 4, rgb(Ink::SNAKE))
+        disc(&pixels, cx + 4, cy - 8, 2, rgb(Ink::HEAD))
+        i += 1
+
+fn paint(pixels &Array<Color>, game &Game, t f64):
+    fill(&pixels, rgb(Ink::BG))
+    board(&pixels)
+    paint_food(&pixels, &game)
+    frac f64 = t
+    if game.dead or game.paused:
+        frac = 1.0
+    paint_snake(&pixels, &game, frac)
+    score String = $"{game.score}"
+    length String = $"{game.body.size}"
+    stamp(&pixels, score, 18, 12, 3, rgb(Ink::TEXT))
+    stamp(&pixels, length, config::WIDTH - 18 - length.size * 12, 12, 3, rgb(Ink::DIM))
+    if game.dead:
+        box(&pixels, config::WIDTH / 2 - 52, config::HEIGHT / 2 - 18, 104, 36, rgb(Ink::HUD))
+        stamp(&pixels, "OVER", config::WIDTH / 2 - 32, config::HEIGHT / 2 - 8, 3, rgb(Ink::TEXT))
+    if game.paused:
+        box(&pixels, config::WIDTH / 2 - 64, config::HEIGHT / 2 - 18, 128, 36, rgb(Ink::HUD))
+        stamp(&pixels, "PAUSE", config::WIDTH / 2 - 40, config::HEIGHT / 2 - 8, 3, rgb(Ink::TEXT))

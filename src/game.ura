@@ -1,0 +1,54 @@
+use "@/core"
+use "@/posix"
+use "@/cstd"
+use "./config"
+
+struct Cell:
+    x i32
+    y i32
+
+fn hits(list &Array<Cell>, x i32, y i32) bool:
+    i i32 = 0
+    while i < list.size:
+        if list[i].x == x and list[i].y == y:
+            return True
+        i += 1
+    return False
+
+fn copy_cells(dst &Array<Cell>, src &Array<Cell>):
+    dst.clear()
+    i i32 = 0
+    while i < src.size:
+        dst.push(src[i])
+        i += 1
+
+struct Game:
+    body Array<Cell>
+    prev Array<Cell>
+    food Array<Cell>
+    dx i32
+    dy i32
+    want_x i32
+    want_y i32
+    score i32
+    step_ms i64
+    dead bool
+    paused bool
+
+    use "./game/methods"
+
+operator = (left &Game, right &Game):
+    left.body.clear()
+    left.prev.clear()
+    left.food.clear()
+    left.body = right.body
+    left.prev = right.prev
+    left.food = right.food
+    left.dx = right.dx
+    left.dy = right.dy
+    left.want_x = right.want_x
+    left.want_y = right.want_y
+    left.score = right.score
+    left.step_ms = right.step_ms
+    left.dead = right.dead
+    left.paused = right.paused

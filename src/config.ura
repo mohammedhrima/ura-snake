@@ -1,0 +1,16 @@
+mod config:
+    CELL     i32 = 20
+    COLS     i32 = 32
+    ROWS     i32 = 22
+    HUD      i32 = 44
+    WIDTH    i32 = COLS * CELL
+    HEIGHT   i32 = ROWS * CELL + HUD
+    FOOD     i32 = 4
+    START    i32 = 4
+    STEP_MS  i64 = 140
+    FAST_MS  i64 = 70
+    SPEED_UP i64 = 3
+    FPS_MS   i64 = 16
+    PAD      i32 = 2
+
+enum Ink: BG, GRID, HUD, SNAKE, HEAD, FOOD, EYE, TEXT, DIM, WALL
