@@ -15,6 +15,87 @@ fn title(game &Game) String:
         return $"snake  paused  score {game.score}"
     return $"snake  score {game.score}  length {game.body.size}"
 
+fn play(window &Window) i32:
+    arena Heap = Heap::arena(4 * 1024 * 1024)
+    event Event
+    clock time::Clock = time::Clock::create()
+    tick time::Clock = time::Clock::create()
+
+    @heap arena:
+    pixels Array<Color>
+    pixels.resize(config::WIDTH * config::HEIGHT)
+    game Game = Game::create()
+
+    while window.is_open():
+        clock.reset()
+        while window.poll(&event):
+            if event.kind != EventKind::KEY_DOWN:
+                continue
+            match event.key:
+                case Key::ESCAPE:
+                    window.close()
+                case Key::SPACE:
+                    if not game.dead:
+                        game.paused = not game.paused
+                        tick.reset()
+                case Key::R:
+                    game = Game::create()
+                    tick.reset()
+                case Key::LEFT:
+                    if not game.paused and not game.dead:
+                        game.aim(-1, 0)
+                case Key::A:
+                    if not game.paused and not game.dead:
+                        game.aim(-1, 0)
+                case Key::RIGHT:
+                    if not game.paused and not game.dead:
+                        game.aim(1, 0)
+                case Key::D:
+                    if not game.paused and not game.dead:
+                        game.aim(1, 0)
+                case Key::UP:
+                    if not game.paused and not game.dead:
+                        game.aim(0, -1)
+                case Key::W:
+                    if not game.paused and not game.dead:
+                        game.aim(0, -1)
+                case Key::DOWN:
+                    if not game.paused and not game.dead:
+                        game.aim(0, 1)
+                case Key::S:
+                    if not game.paused and not game.dead:
+                        game.aim(0, 1)
+                default:
+
+        if not game.paused and not game.dead:
+            if tick.elapsed() >= game.step_ms:
+                game.step()
+                tick.reset()
+
+        t f64 = 1.0
+        if game.step_ms > 0:
+            t = tick.elapsed() as f64 / game.step_ms as f64
+            if t > 1.0:
+                t = 1.0
+            if t < 0.0:
+                t = 0.0
+        paint(&pixels, &game, t)
+
+        match window.draw(&pixels):
+            case fail(e):
+                io::err($"{e}\n")
+                return 1
+            case pending():
+            case ok(_):
+        window.present()
+
+        spent i64 = clock.elapsed()
+        if spent < config::FPS_MS:
+            time::sleep(config::FPS_MS - spent)
+        window.set_title(title(&game))
+    @end
+    return 0
+
 fn main() i32:
     match Window::create("snake", config::WIDTH, config::HEIGHT):
         case fail(e):
@@ -23,70 +104,5 @@ fn main() i32:
         case pending():
             return 1
         case ok(window):
-            arena Heap = Heap::arena(4 * 1024 * 1024)
-            event Event
-            clock time::Clock = time::Clock::create()
-            tick time::Clock = time::Clock::create()
-
-            @heap arena:
-            pixels Array<Color>
-            pixels.resize(config::WIDTH * config::HEIGHT)
-            game Game = Game::create()
-
-            while window.is_open():
-                clock.reset()
-                while window.poll(&event):
-                    if event.kind != EventKind::KEY_DOWN:
-                        continue
-                    match event.key:
-                        case Key::ESCAPE:
-                            window.close()
-                        case Key::SPACE:
-                            if not game.dead:
-                                game.paused = not game.paused
-                                tick.reset()
-                        case Key::R:
-                            game = Game::create()
-                            tick.reset()
-                        default:
-                            if not game.paused and not game.dead:
-                                match event.key:
-                                    case Key::LEFT:		game.aim(-1, 0)
-                                    case Key::A:		game.aim(-1, 0)
-                                    case Key::RIGHT:	game.aim(1, 0)
-                                    case Key::D:		game.aim(1, 0)
-                                    case Key::UP:		game.aim(0, -1)
-                                    case Key::W:		game.aim(0, -1)
-                                    case Key::DOWN:		game.aim(0, 1)
-                                    case Key::S:		game.aim(0, 1)
-                                    default:
-                                        continue
-
-                if not game.paused and not game.dead:
-                    if tick.elapsed() >= game.step_ms:
-                        game.step()
-                        tick.reset()
-
-                t f64 = 1.0
-                if game.step_ms > 0:
-                    t = tick.elapsed() as f64 / game.step_ms as f64
-                    if t > 1.0:
-                        t = 1.0
-                    if t < 0.0:
-                        t = 0.0
-                paint(&pixels, &game, t)
-
-                match window.draw(&pixels):
-                    case fail(e):
-                        io::err($"{e}\n")
-                        return 1
-                    case pending():
-                    case ok(_):
-                window.present()
-
-                spent i64 = clock.elapsed()
-                if spent < config::FPS_MS:
-                    time::sleep(config::FPS_MS - spent)
-                window.set_title(title(&game))
-            @end
+            return play(&window)
     return 0
