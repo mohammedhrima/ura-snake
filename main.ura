@@ -86,7 +86,6 @@ fn play(window &Window) i32:
                 io::err($"{e}\n")
                 return 1
             case pending():
-            case ok(_):
         window.present()
 
         spent i64 = clock.elapsed()
