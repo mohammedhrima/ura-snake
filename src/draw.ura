@@ -5,7 +5,7 @@ use "./config"
 use "./game"
 
 fn ink(r i32, g i32, b i32) Color:
-    return Color::create(r as u8, g as u8, b as u8, 255 as u8)
+    return Color::new(r as u8, g as u8, b as u8, 255 as u8)
 
 fn rgb(id Ink) Color:
     match id:
@@ -44,7 +44,7 @@ fn blend(pixels &Array<Color>, x i32, y i32, color Color, cover f64):
         put(&pixels, x, y, color)
         return
     dst Color = pixels[y * config::WIDTH + x]
-    pixels[y * config::WIDTH + x] = Color::create(
+    pixels[y * config::WIDTH + x] = Color::new(
         mix(dst.r, color.r, cover),
         mix(dst.g, color.g, cover),
         mix(dst.b, color.b, cover),
@@ -60,31 +60,21 @@ fn cover(dist f64, rad f64) f64:
     return edge
 
 fn fill(pixels &Array<Color>, color Color):
-    i i32 = 0
     n i32 = config::WIDTH * config::HEIGHT
-    while i < n:
+    for i in Range::new(0, n):
         pixels[i] = color
-        i += 1
 
 fn box(pixels &Array<Color>, x i32, y i32, w i32, h i32, color Color):
-    py i32 = y
-    while py < y + h:
-        px i32 = x
-        while px < x + w:
+    for py in Range::new(y, y + h):
+        for px in Range::new(x, x + w):
             put(&pixels, px, py, color)
-            px += 1
-        py += 1
 
 fn disc(pixels &Array<Color>, cx i32, cy i32, r i32, color Color):
     reach i32 = r + 1
-    y i32 = -reach
-    while y <= reach:
-        x i32 = -reach
-        while x <= reach:
+    for y in Range::new(-reach, reach + 1):
+        for x in Range::new(-reach, reach + 1):
             dist f64 = cstd::sqrt((x * x + y * y) as f64)
             blend(&pixels, cx + x, cy + y, color, cover(dist, r as f64))
-            x += 1
-        y += 1
 
 fn lerp(a i32, b i32, t f64) i32:
     return (a as f64 + (b - a) as f64 * t) as i32
@@ -118,10 +108,8 @@ fn span(pixels &Array<Color>, x0 i32, y0 i32, x1 i32, y1 i32, r0 i32, r1 i32, co
     dx f64 = (x1 - x0) as f64
     dy f64 = (y1 - y0) as f64
     len2 f64 = dx * dx + dy * dy
-    y i32 = top - pad
-    while y <= bot + pad:
-        x i32 = left - pad
-        while x <= right + pad:
+    for y in Range::new(top - pad, bot + pad + 1):
+        for x in Range::new(left - pad, right + pad + 1):
             u f64 = 0.0
             if len2 > 0.0:
                 u = ((x - x0) as f64 * dx + (y - y0) as f64 * dy) / len2
@@ -136,8 +124,6 @@ fn span(pixels &Array<Color>, x0 i32, y0 i32, x1 i32, y1 i32, r0 i32, r1 i32, co
             oy f64 = y as f64 - qy
             dist f64 = cstd::sqrt(ox * ox + oy * oy)
             blend(&pixels, x, y, color, cover(dist, rad))
-            x += 1
-        y += 1
 
 fn glyph(ch char) i32:
     match ch:
@@ -163,31 +149,21 @@ fn glyph(ch char) i32:
             return 0
 
 fn stamp(pixels &Array<Color>, text String, x i32, y i32, scale i32, color Color):
-    i i32 = 0
-    while i < text.size:
+    for i in Range::new(0, text.size):
         bits i32 = glyph(text[i])
-        row i32 = 0
-        while row < 5:
-            col i32 = 0
-            while col < 3:
+        for row in Range::new(0, 5):
+            for col in Range::new(0, 3):
                 bit i32 = 14 - (row * 3 + col)
                 on i32 = (bits / (1 << bit)) % 2
                 if on == 1:
                     box(&pixels, x + col * scale, y + row * scale, scale, scale, color)
-                col += 1
-            row += 1
         x += 4 * scale
-        i += 1
 
 fn board(pixels &Array<Color>):
-    y i32 = 0
-    while y < config::ROWS:
-        x i32 = 0
-        while x < config::COLS:
+    for y in Range::new(0, config::ROWS):
+        for x in Range::new(0, config::COLS):
             if (x + y) % 2 == 0:
                 box(&pixels, x * config::CELL, config::HUD + y * config::CELL, config::CELL, config::CELL, rgb(Ink::GRID))
-            x += 1
-        y += 1
     box(&pixels, 0, 0, config::WIDTH, config::HUD, rgb(Ink::HUD))
     box(&pixels, 0, config::HUD - 2, config::WIDTH, 2, rgb(Ink::WALL))
 
@@ -198,8 +174,7 @@ fn paint_snake(pixels &Array<Color>, game &Game, t f64):
 
     rad i32 = 8
     body Color = rgb(Ink::SNAKE)
-    i i32 = n - 1
-    while i > 0:
+    for i in Range::new(n - 1, 0):
         x0 i32
         y0 i32
         x1 i32
@@ -207,15 +182,12 @@ fn paint_snake(pixels &Array<Color>, game &Game, t f64):
         spot(&game, i, t, &x0, &y0)
         spot(&game, i - 1, t, &x1, &y1)
         span(&pixels, x0, y0, x1, y1, rad, rad, body)
-        i -= 1
 
-    i = n - 1
-    while i >= 0:
+    for i in Range::new(n - 1, -1):
         cx i32
         cy i32
         spot(&game, i, t, &cx, &cy)
         disc(&pixels, cx, cy, rad, body)
-        i -= 1
 
     hx i32
     hy i32
@@ -227,15 +199,13 @@ fn paint_snake(pixels &Array<Color>, game &Game, t f64):
     disc(&pixels, eye_x + game.dy * 3, eye_y - game.dx * 3, 2, rgb(Ink::EYE))
 
 fn paint_food(pixels &Array<Color>, game &Game):
-    i i32 = 0
-    while i < game.food.size:
+    for i in Range::new(0, game.food.size):
         apple Cell = game.food[i]
         cx i32 = apple.x * config::CELL + config::CELL / 2
         cy i32 = config::HUD + apple.y * config::CELL + config::CELL / 2
         disc(&pixels, cx, cy, 7, rgb(Ink::FOOD))
         box(&pixels, cx + 1, cy - 9, 2, 4, rgb(Ink::SNAKE))
         disc(&pixels, cx + 4, cy - 8, 2, rgb(Ink::HEAD))
-        i += 1
 
 fn paint(pixels &Array<Color>, game &Game, t f64):
     fill(&pixels, rgb(Ink::BG))

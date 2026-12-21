@@ -6,51 +6,41 @@ fn free_cell(x i32, y i32) bool:
     return True
 
 fn place_food():
-    tries i32 = 0
-    while tries < 400:
+    for tries in Range::new(0, 400):
         x i32 = cstd::rand() % config::COLS
         y i32 = cstd::rand() % config::ROWS
         if self.free_cell(x, y):
             apple Cell = { x: x, y: y }
             self.food.push(apple)
             return
-        tries += 1
 
-    y i32 = 0
-    while y < config::ROWS:
-        x i32 = 0
-        while x < config::COLS:
+    for y in Range::new(0, config::ROWS):
+        for x in Range::new(0, config::COLS):
             if self.free_cell(x, y):
                 apple Cell = { x: x, y: y }
                 self.food.push(apple)
                 return
-            x += 1
-        y += 1
 
 fn fill_food():
     while self.food.size < config::FOOD:
         self.place_food()
 
 fn eat(x i32, y i32) bool:
-    i i32 = 0
-    while i < self.food.size:
+    for i in Range::new(0, self.food.size):
         if self.food[i].x == x and self.food[i].y == y:
             self.food.remove(i)
             return True
-        i += 1
     return False
 
-pub fn create() Game:
+pub fn new() Game:
     game Game
     cstd::srand(time::now() as u32)
 
     mid_x i32 = config::COLS / 2
     mid_y i32 = config::ROWS / 2
-    i i32 = 0
-    while i < config::START:
+    for i in Range::new(0, config::START):
         cell Cell = { x: mid_x - i, y: mid_y }
         game.body.push(cell)
-        i += 1
 
     copy_cells(&game.prev, &game.body)
     game.dx = 1

@@ -1,5 +1,4 @@
 use "@/core"
-use "@/posix"
 use "@/cstd"
 use "./config"
 
@@ -8,19 +7,15 @@ struct Cell:
     y i32
 
 fn hits(list &Array<Cell>, x i32, y i32) bool:
-    i i32 = 0
-    while i < list.size:
+    for i in Range::new(0, list.size):
         if list[i].x == x and list[i].y == y:
             return True
-        i += 1
     return False
 
 fn copy_cells(dst &Array<Cell>, src &Array<Cell>):
     dst.clear()
-    i i32 = 0
-    while i < src.size:
+    for i in Range::new(0, src.size):
         dst.push(src[i])
-        i += 1
 
 struct Game:
     body Array<Cell>

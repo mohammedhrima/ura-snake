@@ -1,8 +1,5 @@
 use "@/core"
 
-type Status = Promise<i32>
-
-use "@/posix"
 use "@/graphics"
 use "./src/config"
 use "./src/game"
@@ -18,13 +15,13 @@ fn title(game &Game) String:
 fn play(window &Window) i32:
     arena Heap = Heap::arena(4 * 1024 * 1024)
     event Event
-    clock time::Clock = time::Clock::create()
-    tick time::Clock = time::Clock::create()
+    clock time::Clock = time::Clock::new()
+    tick time::Clock = time::Clock::new()
 
     @heap arena:
     pixels Array<Color>
     pixels.resize(config::WIDTH * config::HEIGHT)
-    game Game = Game::create()
+    game Game = Game::new()
 
     while window.is_open():
         clock.reset()
@@ -39,7 +36,7 @@ fn play(window &Window) i32:
                         game.paused = not game.paused
                         tick.reset()
                 case Key::R:
-                    game = Game::create()
+                    game = Game::new()
                     tick.reset()
                 case Key::LEFT:
                     if not game.paused and not game.dead:
@@ -96,7 +93,7 @@ fn play(window &Window) i32:
     return 0
 
 fn main() i32:
-    match Window::create("snake", config::WIDTH, config::HEIGHT):
+    match Window::new("snake", config::WIDTH, config::HEIGHT):
         case fail(e):
             io::err($"{e}\n")
             return 1
