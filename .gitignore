@@ -3,3 +3,5 @@ main
 *.ucg
 *.ast
 deps/
+
+.cursor/

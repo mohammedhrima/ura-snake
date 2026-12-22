@@ -21,3 +21,9 @@ ura main.ura -O3
 Needs `libsdl2`.
 
 Open `assets/demo.mp4` for the full clip.
+
+## Ura
+
+- Compiler: [uranest/ura](https://github.com/uranest/ura)
+- Site: [uranest.github.io/website](https://uranest.github.io/website)
+- Repos: [github.com/uranest](https://github.com/uranest)
