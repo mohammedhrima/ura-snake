@@ -1,0 +1,103 @@
+use "@/core"
+use "@/test"
+
+use "../src/config"
+use "../src/game"
+use "../src/best"
+
+// a running game with no apples, so steps only move
+fn running() Game:
+    game Game = Game::new(0)
+    game.food.clear()
+    game.phase = Phase::PLAY
+    return game
+
+// the first key starts the run, nothing moves before it
+game Game = Game::new(0)
+test::check("ready waits", game.phase == Phase::READY)
+game.step()
+test::check("ready does not move", game.body[0].x == config::COLS / 2)
+game.aim(0, -1)
+test::check("a key starts", game.phase == Phase::PLAY)
+
+// up then left inside one step: both turns are kept
+game = running()
+game.aim(0, -1)
+game.aim(-1, 0)
+test::check("two quick turns queued", game.turns.size == 2)
+game.step()
+test::check("first turn goes up", game.dx == 0 and game.dy == -1)
+game.step()
+test::check("second turn goes left", game.dx == -1 and game.dy == 0)
+
+// back into the neck is dropped, also against a queued turn
+game = running()
+game.aim(-1, 0)
+test::check("reverse dropped", game.turns.size == 0)
+game.aim(0, 1)
+game.aim(0, -1)
+test::check("reverse of a queued turn dropped", game.turns.size == 1)
+
+// an apple right ahead: it grows, scores, and the eat ring starts
+game = running()
+head Cell = game.body[0]
+apple Cell = { x: head.x + 1, y: head.y }
+game.food.push(apple)
+size i32 = game.body.size
+game.step()
+test::check("apple grows", game.body.size == size + 1)
+test::check("apple scores", game.score == 1)
+test::check("eat ring starts", game.pop == 1.0)
+test::check("apples refilled", game.food.size == config::FOOD)
+
+// the wall ends the run and keeps the best
+game = running()
+game.best = 0
+game.score = 3
+for i in Range::new(0, config::COLS):
+    game.step()
+test::check("wall ends the run", game.phase == Phase::OVER)
+test::check("new best kept", game.best == 3 and game.record)
+
+// one free cell left: fill_food places one apple and returns
+game = running()
+game.body.clear()
+for y in Range::new(0, config::ROWS):
+    for x in Range::new(0, config::COLS):
+        if x != 0 or y != 0:
+            cell Cell = { x: x, y: y }
+            game.body.push(cell)
+game.fill_food()
+test::check("full board does not hang", game.food.size == 1)
+
+// eating the last free cell fills the board: the run is won
+//     head on (1, 0) facing left, the last apple on (0, 0)
+game = running()
+game.body.clear()
+first Cell = { x: 1, y: 0 }
+game.body.push(first)
+for y in Range::new(0, config::ROWS):
+    for x in Range::new(0, config::COLS):
+        if y != 0 or x > 1:
+            cell Cell = { x: x, y: y }
+            game.body.push(cell)
+test::check("board less one", game.body.size == config::COLS * config::ROWS - 1)
+last Cell = { x: 0, y: 0 }
+game.food.push(last)
+game.dx = -1
+game.dy = 0
+game.step()
+test::check("last cell wins", game.phase == Phase::WON)
+
+// the best score round-trips through ~/.ura-snake
+home String = $"/tmp/ura-snake-test-{cstd::getpid()}"
+cstd::mkdir(home.chars(), 448)
+env::set("HOME", home)
+test::check("no file reads 0", load_best() == 0)
+save_best(42)
+test::check("best round-trips", load_best() == 42)
+saved String = $"{home}/.ura-snake"
+cstd::unlink(saved.chars())
+cstd::rmdir(home.chars())
+
+return test::finish()

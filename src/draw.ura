@@ -3,9 +3,10 @@ use "@/cstd"
 use "@/graphics"
 use "./config"
 use "./game"
+use "./font"
 
 fn ink(r i32, g i32, b i32) Color:
-    return Color::new(r as u8, g as u8, b as u8, 255 as u8)
+    return Color::create(r as u8, g as u8, b as u8, 255 as u8)
 
 fn rgb(id Ink) Color:
     match id:
@@ -14,11 +15,14 @@ fn rgb(id Ink) Color:
         case Ink::HUD:		return ink(12, 16, 20)
         case Ink::SNAKE:	return ink(56, 168, 96)
         case Ink::HEAD:		return ink(92, 214, 122)
+        case Ink::TAIL:		return ink(30, 104, 64)
         case Ink::FOOD:		return ink(220, 72, 72)
         case Ink::EYE:		return ink(12, 16, 20)
         case Ink::TEXT:		return ink(230, 234, 238)
         case Ink::DIM:		return ink(120, 130, 142)
         case Ink::WALL:		return ink(40, 48, 58)
+        case Ink::GOLD:		return ink(240, 196, 72)
+        case Ink::DEAD:		return ink(96, 104, 114)
         default:
             return ink(0, 0, 0)
 
@@ -44,7 +48,7 @@ fn blend(pixels &Array<Color>, x i32, y i32, color Color, cover f64):
         put(&pixels, x, y, color)
         return
     dst Color = pixels[y * config::WIDTH + x]
-    pixels[y * config::WIDTH + x] = Color::new(
+    pixels[y * config::WIDTH + x] = Color::create(
         mix(dst.r, color.r, cover),
         mix(dst.g, color.g, cover),
         mix(dst.b, color.b, cover),
@@ -125,55 +129,77 @@ fn span(pixels &Array<Color>, x0 i32, y0 i32, x1 i32, y1 i32, r0 i32, r1 i32, co
             dist f64 = cstd::sqrt(ox * ox + oy * oy)
             blend(&pixels, x, y, color, cover(dist, rad))
 
-fn glyph(ch char) i32:
-    match ch:
-        case '0': return 31599
-        case '1': return 11415
-        case '2': return 29671
-        case '3': return 29647
-        case '4': return 23497
-        case '5': return 31183
-        case '6': return 31215
-        case '7': return 29330
-        case '8': return 31727
-        case '9': return 31695
-        case 'A': return 11245
-        case 'E': return 31143
-        case 'O': return 31599
-        case 'P': return 27566
-        case 'R': return 27561
-        case 'S': return 31183
-        case 'U': return 23407
-        case 'V': return 23402
-        default:
-            return 0
-
 fn stamp(pixels &Array<Color>, text String, x i32, y i32, scale i32, color Color):
     for i in Range::new(0, text.size):
-        bits i32 = glyph(text[i])
-        for row in Range::new(0, 5):
-            for col in Range::new(0, 3):
-                bit i32 = 14 - (row * 3 + col)
-                on i32 = (bits / (1 << bit)) % 2
-                if on == 1:
+        bits i64 = glyph(text[i])
+        for row in Range::new(0, 7):
+            for col in Range::new(0, 5):
+                bit i64 = (34 - (row * 5 + col)) as i64
+                if ((bits >> bit) & 1) == 1:
                     box(&pixels, x + col * scale, y + row * scale, scale, scale, color)
-        x += 4 * scale
+        x += 6 * scale
+
+fn text_width(text String, scale i32) i32:
+    if text.size == 0:
+        return 0
+    return text.size * 6 * scale - scale
+
+fn centered(pixels &Array<Color>, text String, y i32, scale i32, color Color):
+    stamp(&pixels, text, (config::WIDTH - text_width(text, scale)) / 2, y, scale, color)
+
+fn mix_color(a Color, b Color, t f64) Color:
+    return Color::create(mix(a.r, b.r, t), mix(a.g, b.g, t), mix(a.b, b.b, t), 255 as u8)
+
+// a thin anti-aliased circle, alpha 0..1
+fn ring(pixels &Array<Color>, cx i32, cy i32, r f64, color Color, alpha f64):
+    reach i32 = (r as i32) + 3
+    for y in Range::new(-reach, reach + 1):
+        for x in Range::new(-reach, reach + 1):
+            dist f64 = cstd::sqrt((x * x + y * y) as f64)
+            edge f64 = 1.5 - cstd::fabs(dist - r)
+            if edge > 0.0:
+                if edge > 1.0:
+                    edge = 1.0
+                blend(&pixels, cx + x, cy + y, color, edge * alpha)
 
 fn board(pixels &Array<Color>):
     for y in Range::new(0, config::ROWS):
         for x in Range::new(0, config::COLS):
             if (x + y) % 2 == 0:
                 box(&pixels, x * config::CELL, config::HUD + y * config::CELL, config::CELL, config::CELL, rgb(Ink::GRID))
+
+//     SCORE 12          LEN 16          BEST 30
+fn hud(pixels &Array<Color>, game &Game):
     box(&pixels, 0, 0, config::WIDTH, config::HUD, rgb(Ink::HUD))
     box(&pixels, 0, config::HUD - 2, config::WIDTH, 2, rgb(Ink::WALL))
+    y i32 = (config::HUD - 2 - 14) / 2
+    stamp(&pixels, "SCORE", 18, y, 2, rgb(Ink::DIM))
+    stamp(&pixels, $"{game.score}", 18 + text_width("SCORE ", 2) + 2, y, 2, rgb(Ink::TEXT))
 
+    best String = $"{game.best}"
+    best_x i32 = config::WIDTH - 18 - text_width(best, 2)
+    stamp(&pixels, best, best_x, y, 2, rgb(Ink::GOLD))
+    stamp(&pixels, "BEST", best_x - text_width("BEST ", 2) - 2, y, 2, rgb(Ink::DIM))
+
+    length String = $"LENGTH {game.body.size}"
+    centered(&pixels, length, y, 2, rgb(Ink::DIM))
+
+//     head bright, tail dark, the whole snake grey once the run is over
 fn paint_snake(pixels &Array<Color>, game &Game, t f64):
     n i32 = game.body.size
     if n == 0:
         return
 
+    over bool = game.phase == Phase::OVER
     rad i32 = 8
-    body Color = rgb(Ink::SNAKE)
+    head Color = rgb(Ink::HEAD)
+    near Color = rgb(Ink::SNAKE)
+    far Color = rgb(Ink::TAIL)
+    if over:
+        head = rgb(Ink::DIM)
+        near = rgb(Ink::DEAD)
+        far = rgb(Ink::WALL)
+
     for i in Range::new(n - 1, 0):
         x0 i32
         y0 i32
@@ -181,18 +207,19 @@ fn paint_snake(pixels &Array<Color>, game &Game, t f64):
         y1 i32
         spot(&game, i, t, &x0, &y0)
         spot(&game, i - 1, t, &x1, &y1)
-        span(&pixels, x0, y0, x1, y1, rad, rad, body)
+        shade Color = mix_color(near, far, i as f64 / n as f64)
+        span(&pixels, x0, y0, x1, y1, rad, rad, shade)
 
     for i in Range::new(n - 1, -1):
         cx i32
         cy i32
         spot(&game, i, t, &cx, &cy)
-        disc(&pixels, cx, cy, rad, body)
+        disc(&pixels, cx, cy, rad, mix_color(near, far, i as f64 / n as f64))
 
     hx i32
     hy i32
     spot(&game, 0, t, &hx, &hy)
-    disc(&pixels, hx, hy, rad, rgb(Ink::HEAD))
+    disc(&pixels, hx, hy, rad, head)
     eye_x i32 = hx + game.dx * 2
     eye_y i32 = hy + game.dy * 2
     disc(&pixels, eye_x - game.dy * 3, eye_y + game.dx * 3, 2, rgb(Ink::EYE))
@@ -204,24 +231,71 @@ fn paint_food(pixels &Array<Color>, game &Game):
         cx i32 = apple.x * config::CELL + config::CELL / 2
         cy i32 = config::HUD + apple.y * config::CELL + config::CELL / 2
         disc(&pixels, cx, cy, 7, rgb(Ink::FOOD))
+        disc(&pixels, cx - 2, cy - 2, 2, ink(240, 130, 130))
         box(&pixels, cx + 1, cy - 9, 2, 4, rgb(Ink::SNAKE))
         disc(&pixels, cx + 4, cy - 8, 2, rgb(Ink::HEAD))
+
+    if game.pop > 0.0:
+        cx i32 = game.pop_x * config::CELL + config::CELL / 2
+        cy i32 = config::HUD + game.pop_y * config::CELL + config::CELL / 2
+        r f64 = 8.0 + (1.0 - game.pop) * 14.0
+        ring(&pixels, cx, cy, r, rgb(Ink::GOLD), game.pop * 0.9)
+
+// darken the board under a panel
+fn dim_board(pixels &Array<Color>):
+    black Color = ink(0, 0, 0)
+    for y in Range::new(config::HUD, config::HEIGHT):
+        for x in Range::new(0, config::WIDTH):
+            blend(&pixels, x, y, black, 0.55)
+
+// a framed card in the middle of the board, returns its top
+fn card(pixels &Array<Color>, h i32) i32:
+    w i32 = 440
+    x i32 = (config::WIDTH - w) / 2
+    y i32 = config::HUD + (config::HEIGHT - config::HUD - h) / 2
+    box(&pixels, x - 2, y - 2, w + 4, h + 4, rgb(Ink::WALL))
+    box(&pixels, x, y, w, h, rgb(Ink::HUD))
+    return y
+
+fn overlay(pixels &Array<Color>, game &Game):
+    if game.phase == Phase::PLAY:
+        return
+    dim_board(&pixels)
+    match game.phase:
+        case Phase::READY:
+            y i32 = card(&pixels, 184)
+            centered(&pixels, "SNAKE", y + 20, 7, rgb(Ink::HEAD))
+            centered(&pixels, "ARROWS OR WASD TO START", y + 86, 2, rgb(Ink::TEXT))
+            centered(&pixels, "SPACE PAUSE  R RESTART  ESC QUIT", y + 114, 2, rgb(Ink::DIM))
+            if game.best > 0:
+                centered(&pixels, $"BEST {game.best}", y + 148, 2, rgb(Ink::GOLD))
+        case Phase::PAUSE:
+            y i32 = card(&pixels, 118)
+            centered(&pixels, "PAUSED", y + 22, 5, rgb(Ink::TEXT))
+            centered(&pixels, "SPACE TO RESUME", y + 80, 2, rgb(Ink::DIM))
+        case Phase::OVER:
+            y i32 = card(&pixels, 190)
+            centered(&pixels, "GAME OVER", y + 20, 5, rgb(Ink::FOOD))
+            centered(&pixels, $"SCORE {game.score}", y + 72, 3, rgb(Ink::TEXT))
+            if game.record:
+                centered(&pixels, "NEW BEST!", y + 110, 2, rgb(Ink::GOLD))
+            else:
+                centered(&pixels, $"BEST {game.best}", y + 110, 2, rgb(Ink::DIM))
+            centered(&pixels, "SPACE OR R TO PLAY AGAIN", y + 150, 2, rgb(Ink::DIM))
+        case Phase::WON:
+            y i32 = card(&pixels, 170)
+            centered(&pixels, "YOU WIN!", y + 20, 5, rgb(Ink::GOLD))
+            centered(&pixels, $"SCORE {game.score}", y + 72, 3, rgb(Ink::TEXT))
+            centered(&pixels, "SPACE OR R TO PLAY AGAIN", y + 128, 2, rgb(Ink::DIM))
+        default:
 
 fn paint(pixels &Array<Color>, game &Game, t f64):
     fill(&pixels, rgb(Ink::BG))
     board(&pixels)
     paint_food(&pixels, &game)
     frac f64 = t
-    if game.dead or game.paused:
+    if game.phase != Phase::PLAY:
         frac = 1.0
     paint_snake(&pixels, &game, frac)
-    score String = $"{game.score}"
-    length String = $"{game.body.size}"
-    stamp(&pixels, score, 18, 12, 3, rgb(Ink::TEXT))
-    stamp(&pixels, length, config::WIDTH - 18 - length.size * 12, 12, 3, rgb(Ink::DIM))
-    if game.dead:
-        box(&pixels, config::WIDTH / 2 - 52, config::HEIGHT / 2 - 18, 104, 36, rgb(Ink::HUD))
-        stamp(&pixels, "OVER", config::WIDTH / 2 - 32, config::HEIGHT / 2 - 8, 3, rgb(Ink::TEXT))
-    if game.paused:
-        box(&pixels, config::WIDTH / 2 - 64, config::HEIGHT / 2 - 18, 128, 36, rgb(Ink::HUD))
-        stamp(&pixels, "PAUSE", config::WIDTH / 2 - 40, config::HEIGHT / 2 - 8, 3, rgb(Ink::TEXT))
+    hud(&pixels, &game)
+    overlay(&pixels, &game)

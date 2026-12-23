@@ -5,25 +5,29 @@ fn free_cell(x i32, y i32) bool:
         return False
     return True
 
-fn place_food():
+// False when no cell is free
+fn place_food() bool:
     for tries in Range::new(0, 400):
         x i32 = cstd::rand() % config::COLS
         y i32 = cstd::rand() % config::ROWS
         if self.free_cell(x, y):
             apple Cell = { x: x, y: y }
             self.food.push(apple)
-            return
+            return True
 
     for y in Range::new(0, config::ROWS):
         for x in Range::new(0, config::COLS):
             if self.free_cell(x, y):
                 apple Cell = { x: x, y: y }
                 self.food.push(apple)
-                return
+                return True
+    return False
 
+// a long snake leaves fewer free cells than apples: stop, don't spin
 fn fill_food():
     while self.food.size < config::FOOD:
-        self.place_food()
+        if not self.place_food():
+            return
 
 fn eat(x i32, y i32) bool:
     for i in Range::new(0, self.food.size):
@@ -32,7 +36,7 @@ fn eat(x i32, y i32) bool:
             return True
     return False
 
-pub fn new() Game:
+pub fn new(best i32) Game:
     game Game
     cstd::srand(time::now() as u32)
 
@@ -45,38 +49,63 @@ pub fn new() Game:
     copy_cells(&game.prev, &game.body)
     game.dx = 1
     game.dy = 0
-    game.want_x = 1
-    game.want_y = 0
     game.score = 0
+    game.best = best
+    game.record = False
     game.step_ms = config::STEP_MS
-    game.dead = False
-    game.paused = False
+    game.phase = Phase::READY
+    game.pop = 0.0
     game.fill_food()
     return game
 
+// heading after every queued turn
+fn heading() Cell:
+    if self.turns.size > 0:
+        return self.turns[self.turns.size - 1]
+    now Cell = { x: self.dx, y: self.dy }
+    return now
+
+//     right, then up + left inside one step    both turns kept
+//     back into the neck or the same heading   dropped
+//     first key on the ready screen            starts the run
 fn aim(x i32, y i32):
-    if self.dead:
+    if self.phase == Phase::READY:
+        self.phase = Phase::PLAY
+    if self.phase != Phase::PLAY:
         return
-    if x == -self.dx and y == -self.dy:
+    last Cell = self.heading()
+    if x == -last.x and y == -last.y:
         return
-    if x == 0 and y == 0:
+    if x == last.x and y == last.y:
         return
-    self.want_x = x
-    self.want_y = y
+    if self.turns.size >= config::TURNS:
+        return
+    turn Cell = { x: x, y: y }
+    self.turns.push(turn)
+
+fn finish(phase Phase):
+    self.phase = phase
+    self.turns.clear()
+    if self.score > self.best:
+        self.best = self.score
+        self.record = True
 
 fn step():
-    if self.dead or self.paused:
+    if self.phase != Phase::PLAY:
         return
 
-    self.dx = self.want_x
-    self.dy = self.want_y
+    if self.turns.size > 0:
+        turn Cell = self.turns[0]
+        self.turns.remove(0)
+        self.dx = turn.x
+        self.dy = turn.y
     copy_cells(&self.prev, &self.body)
 
     head Cell = self.body[0]
     next Cell = { x: head.x + self.dx, y: head.y + self.dy }
 
     if next.x < 0 or next.y < 0 or next.x >= config::COLS or next.y >= config::ROWS:
-        self.dead = True
+        self.finish(Phase::OVER)
         return
 
     grew bool = self.eat(next.x, next.y)
@@ -84,15 +113,20 @@ fn step():
         self.body.pop()
 
     if hits(&self.body, next.x, next.y):
-        self.dead = True
         self.body.insert(0, next)
+        self.finish(Phase::OVER)
         return
 
     self.body.insert(0, next)
     if grew:
         self.score += 1
+        self.pop = 1.0
+        self.pop_x = next.x
+        self.pop_y = next.y
         if self.step_ms > config::FAST_MS:
             self.step_ms -= config::SPEED_UP
             if self.step_ms < config::FAST_MS:
                 self.step_ms = config::FAST_MS
         self.fill_food()
+        if self.body.size == config::COLS * config::ROWS:
+            self.finish(Phase::WON)

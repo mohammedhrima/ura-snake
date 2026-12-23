@@ -17,18 +17,25 @@ fn copy_cells(dst &Array<Cell>, src &Array<Cell>):
     for i in Range::new(0, src.size):
         dst.push(src[i])
 
+//     body    head first
+//     prev    body one step ago, the draw slides between them
+//     turns   headings still to take, oldest first
+//     pop     1 right after an apple, fades to 0
 struct Game:
     body Array<Cell>
     prev Array<Cell>
     food Array<Cell>
+    turns Array<Cell>
     dx i32
     dy i32
-    want_x i32
-    want_y i32
     score i32
+    best i32
+    record bool
     step_ms i64
-    dead bool
-    paused bool
+    phase Phase
+    pop_x i32
+    pop_y i32
+    pop f64
 
     use "./game/methods"
 
@@ -36,14 +43,18 @@ operator = (left &Game, right &Game):
     left.body.clear()
     left.prev.clear()
     left.food.clear()
+    left.turns.clear()
     left.body = right.body
     left.prev = right.prev
     left.food = right.food
+    left.turns = right.turns
     left.dx = right.dx
     left.dy = right.dy
-    left.want_x = right.want_x
-    left.want_y = right.want_y
     left.score = right.score
+    left.best = right.best
+    left.record = right.record
     left.step_ms = right.step_ms
-    left.dead = right.dead
-    left.paused = right.paused
+    left.phase = right.phase
+    left.pop_x = right.pop_x
+    left.pop_y = right.pop_y
+    left.pop = right.pop

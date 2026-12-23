@@ -1,0 +1,42 @@
+use "@/core"
+
+// the best score is one number in ~/.ura-snake
+fn best_path() String:
+    home String = env::home()
+    return $"{home}/.ura-snake"
+
+//     "42\n"      42
+//     missing     0
+fn load_best() i32:
+    match File::open(best_path()):
+        case fail(_):
+            return 0
+        case pending():
+            return 0
+        case ok(file):
+            match file.readfull():
+                case fail(_):
+                    return 0
+                case pending():
+                    return 0
+                case ok(text):
+                    value i32 = 0
+                    for i in Range::new(0, text.size):
+                        c char = text[i]
+                        if c < '0' or c > '9':
+                            break
+                        value = value * 10 + (c as i32 - '0' as i32)
+                    return value
+    return 0
+
+fn save_best(score i32):
+    match File::new(best_path()):
+        case fail(e):
+            io::err($"snake: {e}\n")
+        case pending():
+        case ok(file):
+            match file.write($"{score}\n"):
+                case fail(e):
+                    io::err($"snake: {e}\n")
+                case pending():
+                case ok(_):

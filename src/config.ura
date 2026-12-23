@@ -12,5 +12,14 @@ mod config:
     SPEED_UP i64 = 3
     FPS_MS   i64 = 16
     PAD      i32 = 2
+    TURNS    i32 = 3
+    POP_MS   f64 = 260.0
 
-enum Ink: BG, GRID, HUD, SNAKE, HEAD, FOOD, EYE, TEXT, DIM, WALL
+enum Ink: BG, GRID, HUD, SNAKE, HEAD, TAIL, FOOD, EYE, TEXT, DIM, WALL, GOLD, DEAD
+
+//     READY   waits for the first key, nothing moves
+//     PLAY    steps every step_ms
+//     PAUSE   space again to go on
+//     OVER    wall or body
+//     WON     the snake fills the board
+enum Phase: READY, PLAY, PAUSE, OVER, WON

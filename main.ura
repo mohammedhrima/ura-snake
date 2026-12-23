@@ -4,13 +4,47 @@ use "@/graphics"
 use "./src/config"
 use "./src/game"
 use "./src/draw"
+use "./src/best"
 
 fn title(game &Game) String:
-    if game.dead:
-        return $"snake  over  score {game.score}  r restart"
-    if game.paused:
-        return $"snake  paused  score {game.score}"
-    return $"snake  score {game.score}  length {game.body.size}"
+    match game.phase:
+        case Phase::READY:
+            return "snake"
+        case Phase::PAUSE:
+            return $"snake  paused  score {game.score}"
+        case Phase::OVER:
+            return $"snake  game over  score {game.score}  best {game.best}"
+        case Phase::WON:
+            return $"snake  you win  score {game.score}"
+        default:
+            return $"snake  score {game.score}  best {game.best}"
+    return "snake"
+
+fn steer(game &Game, key Key):
+    match key:
+        case Key::LEFT:		game.aim(-1, 0)
+        case Key::A:		game.aim(-1, 0)
+        case Key::RIGHT:	game.aim(1, 0)
+        case Key::D:		game.aim(1, 0)
+        case Key::UP:		game.aim(0, -1)
+        case Key::W:		game.aim(0, -1)
+        case Key::DOWN:		game.aim(0, 1)
+        case Key::S:		game.aim(0, 1)
+        default:
+
+//     ready    start
+//     play     pause      pause    resume
+//     over     again      won      again
+fn space(game &Game):
+    match game.phase:
+        case Phase::READY:
+            game.phase = Phase::PLAY
+        case Phase::PLAY:
+            game.phase = Phase::PAUSE
+        case Phase::PAUSE:
+            game.phase = Phase::PLAY
+        default:
+            game = Game::new(game.best)
 
 fn play(window &Window) i32:
     arena Heap = Heap::arena(4 * 1024 * 1024)
@@ -21,10 +55,13 @@ fn play(window &Window) i32:
     @heap arena:
     pixels Array<Color>
     pixels.resize(config::WIDTH * config::HEIGHT)
-    game Game = Game::new()
+    game Game = Game::new(load_best())
+    shown String
 
     while window.is_open():
+        dt f64 = clock.elapsed() as f64
         clock.reset()
+        was Phase = game.phase
         while window.poll(&event):
             if event.kind != EventKind::KEY_DOWN:
                 continue
@@ -32,42 +69,26 @@ fn play(window &Window) i32:
                 case Key::ESCAPE:
                     window.close()
                 case Key::SPACE:
-                    if not game.dead:
-                        game.paused = not game.paused
-                        tick.reset()
+                    space(&game)
                 case Key::R:
-                    game = Game::new()
-                    tick.reset()
-                case Key::LEFT:
-                    if not game.paused and not game.dead:
-                        game.aim(-1, 0)
-                case Key::A:
-                    if not game.paused and not game.dead:
-                        game.aim(-1, 0)
-                case Key::RIGHT:
-                    if not game.paused and not game.dead:
-                        game.aim(1, 0)
-                case Key::D:
-                    if not game.paused and not game.dead:
-                        game.aim(1, 0)
-                case Key::UP:
-                    if not game.paused and not game.dead:
-                        game.aim(0, -1)
-                case Key::W:
-                    if not game.paused and not game.dead:
-                        game.aim(0, -1)
-                case Key::DOWN:
-                    if not game.paused and not game.dead:
-                        game.aim(0, 1)
-                case Key::S:
-                    if not game.paused and not game.dead:
-                        game.aim(0, 1)
+                    game = Game::new(game.best)
                 default:
+                    steer(&game, event.key)
 
-        if not game.paused and not game.dead:
-            if tick.elapsed() >= game.step_ms:
-                game.step()
-                tick.reset()
+        // the first step comes a full step after the run starts or resumes
+        if game.phase == Phase::PLAY and was != Phase::PLAY:
+            tick.reset()
+
+        if game.phase == Phase::PLAY and tick.elapsed() >= game.step_ms:
+            game.step()
+            tick.reset()
+            if game.phase != Phase::PLAY and game.record:
+                save_best(game.best)
+
+        if game.pop > 0.0:
+            game.pop -= dt / config::POP_MS
+            if game.pop < 0.0:
+                game.pop = 0.0
 
         t f64 = 1.0
         if game.step_ms > 0:
@@ -85,15 +106,19 @@ fn play(window &Window) i32:
             case pending():
         window.present()
 
+        name String = title(&game)
+        if name != shown:
+            window.set_title(name)
+            shown = name
+
         spent i64 = clock.elapsed()
         if spent < config::FPS_MS:
             time::sleep(config::FPS_MS - spent)
-        window.set_title(title(&game))
     @end
     return 0
 
 fn main() i32:
-    match Window::new("snake", config::WIDTH, config::HEIGHT):
+    match Window::create("snake", config::WIDTH, config::HEIGHT):
         case fail(e):
             io::err($"{e}\n")
             return 1
