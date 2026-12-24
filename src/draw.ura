@@ -6,7 +6,7 @@ use "./game"
 use "./font"
 
 fn ink(r i32, g i32, b i32) Color:
-    return Color::create(r as u8, g as u8, b as u8, 255 as u8)
+    return Color::new(r as u8, g as u8, b as u8, 255 as u8)
 
 fn rgb(id Ink) Color:
     match id:
@@ -48,7 +48,7 @@ fn blend(pixels &Array<Color>, x i32, y i32, color Color, cover f64):
         put(&pixels, x, y, color)
         return
     dst Color = pixels[y * config::WIDTH + x]
-    pixels[y * config::WIDTH + x] = Color::create(
+    pixels[y * config::WIDTH + x] = Color::new(
         mix(dst.r, color.r, cover),
         mix(dst.g, color.g, cover),
         mix(dst.b, color.b, cover),
@@ -148,7 +148,7 @@ fn centered(pixels &Array<Color>, text String, y i32, scale i32, color Color):
     stamp(&pixels, text, (config::WIDTH - text_width(text, scale)) / 2, y, scale, color)
 
 fn mix_color(a Color, b Color, t f64) Color:
-    return Color::create(mix(a.r, b.r, t), mix(a.g, b.g, t), mix(a.b, b.b, t), 255 as u8)
+    return Color::new(mix(a.r, b.r, t), mix(a.g, b.g, t), mix(a.b, b.b, t), 255 as u8)
 
 // a thin anti-aliased circle, alpha 0..1
 fn ring(pixels &Array<Color>, cx i32, cy i32, r f64, color Color, alpha f64):

@@ -118,7 +118,7 @@ fn play(window &Window) i32:
     return 0
 
 fn main() i32:
-    match Window::create("snake", config::WIDTH, config::HEIGHT):
+    match Window::open("snake", config::WIDTH, config::HEIGHT):
         case fail(e):
             io::err($"{e}\n")
             return 1

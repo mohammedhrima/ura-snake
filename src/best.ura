@@ -30,7 +30,7 @@ fn load_best() i32:
     return 0
 
 fn save_best(score i32):
-    match File::new(best_path()):
+    match File::create(best_path()):
         case fail(e):
             io::err($"snake: {e}\n")
         case pending():
